@@ -319,8 +319,8 @@ pub fn read_proxy_from_env() -> Option<Url> {
 
     ENV_VARS
         .iter()
-        .find_map(|var| std::env::var(var).ok())
-        .and_then(|env| env.parse().ok())
+        .filter_map(|var| std::env::var(var).ok())
+        .find_map(|proxy| proxy.parse().ok())
 }
 
 pub fn read_no_proxy_from_env() -> Option<String> {
