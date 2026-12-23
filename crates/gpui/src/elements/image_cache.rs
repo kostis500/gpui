@@ -76,9 +76,13 @@ impl Element for ImageCacheElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        for child in &mut self.children {
-            child.prepaint(window, cx);
-        }
+        // Elements such as `uniform_list` lay out their children during prepaint.
+        let image_cache = self.image_cache_provider.provide(window, cx);
+        window.with_image_cache(Some(image_cache), |window| {
+            for child in &mut self.children {
+                child.prepaint(window, cx);
+            }
+        })
     }
 
     fn paint(
@@ -97,5 +101,61 @@ impl Element for ImageCacheElement {
                 child.paint(window, cx);
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        App, Context, Entity, ImageCache, ImageCacheError, RenderImage, Resource, TestAppContext,
+        Window, div, image_cache, img, prelude::*, px, size, uniform_list,
+    };
+    use std::sync::Arc;
+
+    struct ReadyImageCache(Arc<RenderImage>);
+
+    impl ImageCache for ReadyImageCache {
+        fn load(
+            &mut self,
+            _: &Resource,
+            _: &mut Window,
+            _: &mut App,
+        ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+            Some(Ok(self.0.clone()))
+        }
+    }
+
+    struct ImageList {
+        cache: Entity<ReadyImageCache>,
+    }
+
+    impl Render for ImageList {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            image_cache(self.cache.clone()).size_full().child(
+                uniform_list("images", 1, |range, _, _| {
+                    range
+                        .map(|_| {
+                            div().flex().child(
+                                div()
+                                    .debug_selector(|| "IMAGE".into())
+                                    .child(img("image.png")),
+                            )
+                        })
+                        .collect()
+                })
+                .size_full(),
+            )
+        }
+    }
+
+    /// `uniform_list` lays out its rows during prepaint.
+    #[gpui::test]
+    fn children_laid_out_in_prepaint_use_the_cache(cx: &mut TestAppContext) {
+        let (_, mut cx) = cx.add_window_view(|_, cx| ImageList {
+            cache: cx.new(|_| ReadyImageCache(Arc::new(RenderImage::for_test(1, 40, 20)))),
+        });
+        cx.run_until_parked();
+        let bounds = cx.debug_bounds("IMAGE").unwrap();
+        assert_eq!(bounds.size, size(px(40.), px(20.)));
     }
 }
