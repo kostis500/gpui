@@ -1472,8 +1472,8 @@ where
     /// Checks if this bounds is completely contained within another bounds.
     ///
     /// This method determines whether the current bounds is entirely enclosed by the given bounds.
-    /// A bounds is considered to be contained within another if its origin (top-left corner) and
-    /// its bottom-right corner are both contained within the other bounds.
+    /// A bounds is considered to be contained within another if none of its edges are outside the
+    /// other bounds. Edges may touch, so every bounds is contained within itself.
     ///
     /// # Arguments
     ///
@@ -1504,7 +1504,13 @@ where
     /// assert!(!overlapping_bounds.is_contained_within(&outer_bounds));
     /// ```
     pub fn is_contained_within(&self, other: &Self) -> bool {
-        other.contains(&self.origin) && other.contains(&self.bottom_right())
+        let bottom_right = self.bottom_right();
+        let other_bottom_right = other.bottom_right();
+
+        self.origin.x >= other.origin.x
+            && self.origin.y >= other.origin.y
+            && bottom_right.x <= other_bottom_right.x
+            && bottom_right.y <= other_bottom_right.y
     }
 
     /// Applies a function to the origin and size of the bounds, producing a new `Bounds<U>`.
@@ -4114,6 +4120,17 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounds_sharing_an_edge_are_contained() {
+        let outer = Bounds::new(point(0, 0), size(20, 20));
+        assert!(outer.is_contained_within(&outer));
+        assert!(Bounds::new(point(10, 10), size(10, 10)).is_contained_within(&outer));
+        assert!(!Bounds::new(point(10, 10), size(11, 10)).is_contained_within(&outer));
+        assert!(!Bounds::new(point(10, 10), size(10, 11)).is_contained_within(&outer));
+        assert!(!Bounds::new(point(-1, 0), size(10, 10)).is_contained_within(&outer));
+        assert!(!Bounds::new(point(0, -1), size(10, 10)).is_contained_within(&outer));
+    }
 
     #[test]
     fn angle_units_preserve_direction_and_revolutions() {
